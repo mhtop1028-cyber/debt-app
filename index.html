@@ -778,118 +778,144 @@ function runDiagnosis() {
     docs = ['신분증', '소득 증빙 서류', '채무 증명서 (각 채권기관)', '재산세 과세증명서', '가족관계증명서'];
 
   } else if (overdue === 'long' || overdue === 'longterm' || overdue === '7y' || blacklist === 'yes') {
-    // ★ 새도약기금 해당 여부: 7년 이상 연체 AND 원금 5천만원 이하 (두 조건 모두 충족)
-    const isNewLeapTarget = overdue === '7y' && totalDebt <= 5000 && totalDebt > 0;
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 핵심 판단 기준: 상환능력 (소득 150만원 초과 = 있음 / 이하 또는 무직 = 없음)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    const hasRepayability = income > 150;  // 상환능력 여부
+    const isNewLeapTarget = overdue === '7y' && totalDebt <= 5000 && totalDebt > 0;  // 새도약기금 대상
 
-    // 우선순위 체계:
-    // 1위: 소액채무 면책 (원금 ≤1000만원) / 취약채무자 특별면책
-    // 2위: 신복위 개인채무조정(워크아웃) → 항상 1순위 기본
-    // 3위: 소상공인이면 새출발기금 / 새도약기금 해당이면 새도약기금 (secondary)
-    // 4위: 개인회생(소득 150만원 초과) / 개인파산(소득 없거나 150만원 이하)
-
-    // ① 소액채무 면책 (원금 1,000만원 이하) - 신복위 최우선 특례
-    if (isSmallDebtTarget && prevApp !== 'shinryu') {
+    // ━━ 소상공인·자영업자 분기 ━━
+    if (isSelfEmployed) {
+      // 소상공인은 상환능력 유무와 무관하게 새출발기금 1순위
       primary = {
-        id: 'smalldebt',
-        name: '소액채무 면책 (개인워크아웃 특례)',
-        icon: '💡',
-        org: '신용회복위원회 (신복위)',
-        reduction: '소액 납부 후 잔액 전액 면책',
-        limit: '원금 1,000만원 이하',
-        period: '최장 10년',
-        phone: '1600-5500',
-        web: 'https://www.ccrs.or.kr/cms/com/index.do?MENU_ID=1940',
-        reason: '원금 1,000만원 이하 소액 채무에 해당합니다. 신복위 개인워크아웃 소액채무 면책 특례를 통해 조정된 소액을 납부하면 나머지 전액을 면책받을 수 있습니다. 절차가 간단하고 빠르게 해결할 수 있는 최적 경로입니다.',
-        note: '📌 상각채권(금융회사가 손실처리한 채무) 기준. 신복위 협약기관 채무 대상.',
+        id: 'newstart',
+        name: '새출발기금',
+        icon: '🌱',
+        org: '한국자산관리공사 (캠코)',
+        reduction: '원금 최대 90% 감면',
+        limit: '30억원 이하 (사업 관련 채무)',
+        period: '최장 20년',
+        phone: '1588-3570',
+        web: 'https://www.newstartsupport.or.kr',
+        reason: `코로나19 여파로 어려움을 겪는 소상공인·자영업자를 위한 제도로, 원금을 최대 90%까지 감면합니다.${isCovid ? ' 코로나19 피해 소상공인 특례 적용 가능성이 높습니다.' : ''}\n\n소상공인·자영업자는 상환능력 여부와 무관하게 새출발기금을 우선 검토합니다.`,
+        note: '📌 사업자등록 기반 채무 대상. 은행·캐피탈·저축은행·보증기관 등 협약기관 채무.',
         urgent: false
       };
-      docs = ['신분증', '채무 증명서 (채권기관 발급)', '소득·재산 증빙 서류'];
-      secondary = isSpecialExemptTarget ? makeSpecialExempt(isWelfare, isDisability, age, totalDebt) : makeWorkout();
-    }
-    // ② 취약채무자 특별면책 (기초수급자·장애인·70세이상 + 원금 5,000만원 이하)
-    else if (isSpecialExemptTarget && prevApp !== 'shinryu') {
-      primary = makeSpecialExempt(isWelfare, isDisability, age, totalDebt);
-      secondary = makeWorkout();
-      docs = ['신분증', '수급자 증명서 또는 장애인 등록증', '채무 증명서', '소득·재산 증빙 서류', '가족관계증명서'];
-    }
-    // ③ 일반: 신복위 개인채무조정(워크아웃) = 1순위 기본
-    if (!primary) {
-      primary = makeWorkout();
-      docs = ['신분증', '소득 증빙 서류 (없으면 무소득 확인서)', '금융채무불이행 확인서', '채무 증명서', '재산세 과세증명서', '가족관계증명서'];
+      docs = ['신분증', '사업자등록증', '부가가치세 과세표준증명원', '소득금액증명원', '채무 증명서', '재산세 과세증명서', '가족관계증명서'];
 
-      // secondary: 소상공인이면 새출발기금, 새도약기금 대상이면 새도약기금
-      if (isSelfEmployed && prevApp !== 'kamco') {
-        // 소상공인·자영업자 → 새출발기금 (코로나 피해 소상공인 대상)
-        secondary = {
-          id: 'newstart',
-          name: '새출발기금',
-          icon: '🌱',
-          org: '한국자산관리공사 (캠코)',
-          reduction: '원금 최대 90% 감면',
-          limit: '30억원 이하 (사업 관련 채무)',
-          period: '최장 20년',
-          phone: '1588-3570',
-          web: 'https://www.newstartsupport.or.kr',
-          reason: `소상공인·자영업자 대상으로 코로나19 여파로 어려움을 겪는 분들을 위한 제도입니다. 원금을 최대 90%까지 감면해 주는 강력한 프로그램으로, 개인채무조정과 병행 검토를 권장합니다.${isCovid ? ' 코로나19 피해 소상공인 특례 적용 가능성이 높습니다.' : ''}`,
-          note: '📌 사업자등록 기반 채무 대상. 은행·캐피탈·저축은행·보증기관 등 협약기관 채무.',
-          urgent: false
-        };
-        docs = ['신분증', '사업자등록증', '부가가치세 과세표준증명원', '소득금액증명원', '채무 증명서', '재산세 과세증명서', '가족관계증명서'];
-      } else if (isNewLeapTarget && prevApp !== 'kamco') {
-        // 새도약기금: 7년 이상 연체 AND 원금 5천만원 이하
-        secondary = {
-          id: 'neoleap',
-          name: '새도약기금',
-          icon: '🚀',
-          org: '한국자산관리공사 (캠코) / 신용회복위원회',
-          reduction: '상환능력 없으면 소각, 있으면 원금 최대 80% 감면',
-          limit: '원금 5,000만원 이하 (7년 이상 연체)',
-          period: '최장 20년',
-          phone: '1660-0705',
-          web: 'https://www.newleap.or.kr',
-          reason: '연체기간 7년 이상이고 원금이 5천만원 이하인 경우 새도약기금 대상입니다.\n\n① 상환능력이 없는 경우(중위소득 60% 이하, 재산 없음): 채무 전액 소각(최대 5천만원)\n② 상환능력이 있는 경우: 원금 최대 80% 감면 후 채무조정\n\n별도 신청 없이 기금에서 일괄 매입하므로, 콜센터(1660-0705)에 진행 상황을 문의하세요.',
-          note: '📌 2018년 6월 19일 이전 연체 발생한 채무. 개인사업자 포함. 금융회사별 원금 합산 기준.',
-          urgent: false
-        };
+      if (hasRepayability) {
+        // 상환능력 있음: 차순위 신복위 개인채무조정 (→ 과다채무 시 개인회생)
+        secondary = makeWorkout();
+        if (totalDebt > income * 36) {
+          warnings.push('💼 채무가 월 소득의 36개월분을 초과하는 경우 새출발기금과 별개로 개인회생도 검토하세요. (소득 150만원 초과 시 가능)');
+        }
+      } else {
+        // 상환능력 없음: 차순위 개인파산
+        secondary = makePasan();
+        warnings.push('⚠️ 소득이 월 150만원 이하로 상환능력이 부족합니다. 새출발기금 신청과 함께 개인파산·면책도 검토하세요.');
       }
-    }
 
-    // 개인회생·파산 판단 (소득 기준 적용)
-    // 개인회생: 소득 150만원 초과 + 과다 채무
-    // 개인파산: 소득 없음 또는 150만원 이하 + 과다 채무
-    if (totalDebt > 0) {
-      if (income > 150 && totalDebt > income * 36) {
-        // 소득 150만원 초과 + 채무가 36개월 소득 이상 → 개인회생 검토
-        if (!secondary || secondary.id === 'workout') {
-          secondary = makeHoesaeng(income, totalDebt);
-        }
-        warnings.push('💼 소득이 월 150만원을 초과하고 채무가 과다한 경우 개인회생 신청이 가능합니다. 소득으로 3~5년 변제 후 잔액이 면책됩니다.');
-      } else if (income === 0 || income <= 150) {
-        // 소득 없음 또는 150만원 이하 + 과다 채무 → 개인파산 검토
-        if (totalDebt > 2000 && (!secondary || secondary.id === 'workout' || secondary.id === 'neoleap')) {
-          secondary = {
-            id: 'pasan',
-            name: '개인파산·면책',
-            icon: '⚖️',
-            org: '법원 (광주회생법원)',
-            reduction: '전액 면책 (조건 충족 시)',
-            limit: '제한 없음',
-            period: '면책 결정 후 즉시',
-            phone: '062-239-1114',
-            web: 'https://www.gwangju.scourt.go.kr',
-            reason: '소득이 없거나 월 150만원 이하로 채무 변제가 사실상 불가능한 상황입니다. 개인파산·면책을 통해 법원이 모든 채무를 면제할 수 있습니다. 소득이 없거나 150만원 이하인 경우 개인회생보다 파산이 더 적합합니다.',
-            note: '📌 면책 불허 사유(사기·도박·낭비 등) 없어야 함. 법률구조공단(132) 무료 지원 가능.',
-            urgent: true
+    // ━━ 일반인 분기 ━━
+    } else {
+      if (hasRepayability) {
+        // ── 상환능력 있음 (소득 > 150만원) ──
+        // ① 소액채무 면책 특례 (원금 1,000만원 이하)
+        if (isSmallDebtTarget && prevApp !== 'shinryu') {
+          primary = {
+            id: 'smalldebt',
+            name: '소액채무 면책 (개인워크아웃 특례)',
+            icon: '💡',
+            org: '신용회복위원회 (신복위)',
+            reduction: '소액 납부 후 잔액 전액 면책',
+            limit: '원금 1,000만원 이하',
+            period: '최장 10년',
+            phone: '1600-5500',
+            web: 'https://www.ccrs.or.kr/cms/com/index.do?MENU_ID=1940',
+            reason: '원금 1,000만원 이하 소액 채무에 해당합니다. 신복위 소액채무 면책 특례를 통해 조정된 소액을 납부하면 나머지 전액을 면책받습니다. 절차가 간단하고 빠른 최적 경로입니다.',
+            note: '📌 상각채권 기준. 신복위 협약기관 채무 대상.',
+            urgent: false
           };
-          warnings.push('⚠️ 소득이 없거나 월 150만원 이하인 경우 개인회생보다 개인파산·면책이 더 적합할 수 있습니다.');
+          docs = ['신분증', '채무 증명서', '소득·재산 증빙 서류'];
+          secondary = makeWorkout();
         }
+        // ② 취약채무자 특별면책 (기초수급자·장애인·70세이상 + 원금 5,000만원 이하)
+        else if (isSpecialExemptTarget && prevApp !== 'shinryu') {
+          primary = makeSpecialExempt(isWelfare, isDisability, age, totalDebt);
+          docs = ['신분증', '수급자 증명서 또는 장애인 등록증', '채무 증명서', '소득·재산 증빙 서류', '가족관계증명서'];
+          secondary = makeWorkout();
+        }
+        // ③ 일반: 신복위 개인채무조정 1순위
+        else {
+          primary = makeWorkout();
+          docs = ['신분증', '소득 증빙 서류', '금융채무불이행 확인서', '채무 증명서', '재산세 과세증명서', '가족관계증명서'];
+          // 채무가 과다하면 개인회생 차순위
+          if (totalDebt > income * 36) {
+            secondary = makeHoesaeng(income, totalDebt);
+            warnings.push('💼 채무 규모가 월 소득의 36개월분을 초과합니다. 신복위 채무조정과 함께 개인회생도 검토하세요.');
+          }
+        }
+
+      } else {
+        // ── 상환능력 없음 (소득 ≤ 150만원 또는 무직) ──
+        // ① 소액채무 면책 (원금 1,000만원 이하는 부담이 매우 적어 여전히 유리)
+        if (isSmallDebtTarget && prevApp !== 'shinryu') {
+          primary = {
+            id: 'smalldebt',
+            name: '소액채무 면책 (개인워크아웃 특례)',
+            icon: '💡',
+            org: '신용회복위원회 (신복위)',
+            reduction: '소액 납부 후 잔액 전액 면책',
+            limit: '원금 1,000만원 이하',
+            period: '최장 10년',
+            phone: '1600-5500',
+            web: 'https://www.ccrs.or.kr/cms/com/index.do?MENU_ID=1940',
+            reason: '원금 1,000만원 이하 소액 채무로, 소득이 적더라도 소액 납부 후 잔액 전액 면책을 받을 수 있는 최적 경로입니다.',
+            note: '📌 상각채권 기준. 신복위 협약기관 채무 대상.',
+            urgent: false
+          };
+          docs = ['신분증', '채무 증명서', '소득·재산 증빙 서류'];
+          secondary = makePasan();
+        }
+        // ② 취약채무자 특별면책 (기초수급자·장애인·70세이상 + 원금 5,000만원 이하)
+        else if (isSpecialExemptTarget && prevApp !== 'shinryu') {
+          primary = makeSpecialExempt(isWelfare, isDisability, age, totalDebt);
+          docs = ['신분증', '수급자 증명서 또는 장애인 등록증', '채무 증명서', '소득·재산 증빙 서류', '가족관계증명서'];
+          secondary = makePasan();
+        }
+        // ③ 새도약기금 대상 (7년 이상 연체 AND 원금 5,000만원 이하)
+        else if (isNewLeapTarget && prevApp !== 'kamco') {
+          primary = {
+            id: 'neoleap',
+            name: '새도약기금',
+            icon: '🚀',
+            org: '한국자산관리공사 (캠코) / 신용회복위원회',
+            reduction: '상환능력 없으면 채무 소각, 있으면 원금 최대 80% 감면',
+            limit: '원금 5,000만원 이하 (7년 이상 연체)',
+            period: '최장 20년',
+            phone: '1660-0705',
+            web: 'https://www.newleap.or.kr',
+            reason: '연체 7년 이상이고 원금 5천만원 이하로 새도약기금 대상입니다.\n\n① 상환능력 없음(중위소득 60% 이하, 재산 없음): 채무 전액 소각(최대 5천만원)\n② 상환능력 있음: 원금 최대 80% 감면 후 채무조정\n\n별도 신청 없이 기금에서 일괄 매입하므로, 콜센터(1660-0705)에 진행 현황을 문의하세요.',
+            note: '📌 2018년 6월 19일 이전 연체 발생. 개인사업자 포함. 금융회사별 원금 합산 기준.',
+            urgent: false
+          };
+          docs = ['신분증', '소득·재산 증빙 서류'];
+          secondary = makePasan();
+        }
+        // ④ 그 외: 개인파산 1순위 (소득 없음/150만원 이하 + 과다채무)
+        else {
+          primary = makePasan();
+          docs = ['신분증', '소득 증빙 서류 (없으면 무소득 확인서)', '재산 목록', '채무 목록', '가족관계증명서'];
+          secondary = makeWorkout();
+          warnings.push('💡 개인파산 신청 전 신복위 개인채무조정도 함께 검토하세요. 신청비 부담이 없고 절차가 간단합니다.');
+        }
+        warnings.push('⚠️ 소득이 월 150만원 이하 또는 무직으로 상환능력이 부족합니다. 소득 150만원 초과 시에는 개인회생도 검토 가능합니다.');
       }
     }
   }
 
   // 취약계층 워크아웃 특례 안내
   if (isVulnerable && (overdue === 'long' || overdue === 'longterm' || overdue === '7y')) {
-    warnings.push('💛 취약계층(장애인·고령자·한부모·청년·수급자) 해당 시 개인워크아웃 "지원대상별 특례" 적용으로 감면율이 상향될 수 있습니다. 신복위 상담 시 반드시 해당 여부를 알려주세요.');
+    warnings.push('💛 취약계층(장애인·고령자·한부모·청년·수급자) 해당 시 개인워크아웃 "지원대상별 특례"로 감면율이 상향될 수 있습니다. 신복위 상담 시 반드시 알려주세요.');
     centerNote = '광주금융복지지원센터 법원·기관 동행 서비스 및 찾아가는 상담 이용 가능합니다.';
   }
 
@@ -917,6 +943,23 @@ function makeSpecialExempt(isWelfare, isDisability, age, totalDebt) {
     reason: `${who}이며 원금이 5,000만원 이하에 해당합니다. 신복위 개인워크아웃 '취약채무자 특별면책' 특례가 가장 유리합니다.\n\n① 원금의 90%를 감면하여 10%만 상환 대상이 됩니다 (원금 ${totalDebt}만원 → 조정 후 약 ${reducedPrincipal}만원).\n② 조정된 금액의 1/2 이상을 성실 상환하면 나머지 잔액이 추가로 전액 면책됩니다.\n③ 이자·연체이자는 전액 면제됩니다.\n\n사실상 원금의 5% 수준만 납부하면 채무 전체가 정리되는 최강 혜택 제도입니다.`,
     note: '📌 상각채권(금융회사가 장기 연체로 손실처리한 채무) 기준. 신복위 협약기관 채무 해당. 신청비 5만원 면제 (수급자·장애인 등).',
     urgent: false
+  };
+}
+
+function makePasan() {
+  return {
+    id: 'pasan',
+    name: '개인파산·면책',
+    icon: '⚖️',
+    org: '법원 (광주회생법원)',
+    reduction: '전액 면책 (조건 충족 시)',
+    limit: '제한 없음',
+    period: '면책 결정 후 즉시',
+    phone: '062-239-1114',
+    web: 'https://www.gwangju.scourt.go.kr',
+    reason: '소득이 없거나 월 150만원 이하로 상환능력이 없어 채무 변제가 사실상 불가능한 상황입니다.\n\n개인파산·면책을 통해 법원이 모든 채무를 면제합니다. 소득이 없거나 150만원 이하인 경우 개인회생보다 파산이 더 적합합니다.\n\n※ 면책 결정 후 신용회복이 가능하며, 생계 유지에 필요한 재산은 보호됩니다.',
+    note: '📌 면책 불허 사유(사기·도박·낭비 등) 없어야 함. 법률구조공단(132) 무료 지원. 접수비 지원 가능.',
+    urgent: true
   };
 }
 
@@ -1032,38 +1075,4 @@ function renderProgram(p, isPrimary) {
       <div class="info-grid">
         <div class="info-item">
           <div class="ikey">채무 감면</div>
-          <div class="ival highlight">${p.reduction}</div>
-        </div>
-        <div class="info-item">
-          <div class="ikey">대상 한도</div>
-          <div class="ival">${p.limit}</div>
-        </div>
-        <div class="info-item">
-          <div class="ikey">상환 기간</div>
-          <div class="ival">${p.period}</div>
-        </div>
-        <div class="info-item">
-          <div class="ikey">상담 전화</div>
-          <div class="ival"><a href="tel:${p.phone}" style="color:var(--primary);font-weight:700;">${p.phone}</a></div>
-        </div>
-      </div>
-      <div class="reason-box">${p.reason.replace(/\n/g,'<br>')}</div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">${p.note}</div>
-      <div class="contact-row">
-        <a href="tel:${p.phone}" class="contact-chip phone">📞 ${p.phone}</a>
-        <a href="${p.web}" target="_blank" class="contact-chip web">🌐 홈페이지 바로가기</a>
-      </div>
-    </div>
-  `;
-}
-
-function restart() {
-  // Reset all inputs
-  document.querySelectorAll('input[type="number"], input[type="text"]').forEach(i => i.value = '');
-  document.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(i => i.checked = false);
-  goStep(1);
-}
-</script>
-</body>
-</html>
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
+       
